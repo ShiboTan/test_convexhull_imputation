@@ -277,6 +277,7 @@ class BinaryLiquid:
         self.dft_type = kwargs.get('dft_type', "GGA")
         self.dft_ch = kwargs.get('dft_ch', None)
         self.phases = kwargs.get('phases', [])
+        self.convexhull_fix = kwargs.get('convexhull_fix',False)
         self._params = kwargs.get('params', [0, 0, 0, 0])
         self._param_format = kwargs.get('param_format', 'linear')
         self.init_triangle = kwargs.get('init_triangle', build_init_triangle(self._param_format, self.dft_ch))
@@ -323,7 +324,43 @@ class BinaryLiquid:
         ch, _ = lbd.get_dft_convexhull(components, dft_type)
         phases = build_phases_from_chull(ch, components[1])
 
+
         mpds_json, component_data, (digitized_liq, is_partial) = lbd.load_mpds_data(components, pd_ind=pd_ind)
+        mpds_comp_phases = set(dm.identify_MPDS_phases_for_changing_ch(mpds_json))
+
+        if self.convexhull_fix == True:
+            ch_pd = PhaseDiagram(ch)
+            mp_comp_phases = []
+            kept_entries = []
+            for entry in ch_pd.stable_entries:
+                formula = entry.name
+                mp_comp_phases.append(formula)
+
+            imputed_phase = [formula for formula in mpds_comp_phases if formula not in mp_comp_phases]
+            print('#####Imputed Phases#####')
+            print(imputed_phase)
+            deleted_phase = [formula for formula in mp_comp_phases if formula not in mpds_comp_phases and formula not in components]
+            print('#####Deleted Phases#####')
+            print(deleted_phase)
+
+            for entry in ch_pd.stable_entries:
+                if entry.name in deleted_phase:
+                    continue
+                else:
+                    kept_entries.append(entry)
+
+            kept_ch_pd = PhaseDiagram(kept_entries)
+            for imputed_e in imputed_phase:
+                imputed_comp = Composition(imputed_e)
+                # ref_energy = (
+                #         sum(amt * base_ternary_pd.el_refs[el].energy_per_atom for el, amt in imputed_comp.items())
+                # )
+                hull_energy = kept_ch_pd.get_hull_energy(imputed_comp)
+                target_energy = hull_energy - imputed_comp.num_atoms * 5/1000
+                imputed_entry = ComputedEntry(composition=imputed_comp, energy=target_energy)
+                kept_entries.append(imputed_entry)
+            ch = kept_entries
+
         if not reconstruction and not is_partial and digitized_liq:
             component_data[components[0]][1] = digitized_liq[0][1]
             component_data[components[-1]][1] = digitized_liq[-1][1]

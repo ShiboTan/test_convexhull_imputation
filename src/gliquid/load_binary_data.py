@@ -554,3 +554,42 @@ def get_hull_rel_mid_depth(dft_ch: PhaseDiagram) -> float:
     e_depth = hull_mid_ref * 96485 - (lhs_ref * 96485 + melt_enthalpies[str(dft_ch.elements[0])] + 
                                     rhs_ref * 96485 + melt_enthalpies[str(dft_ch.elements[1])]) / 2 
     return float(e_depth)
+
+
+
+def clean_label_to_formula(label):
+    """
+    Examples:
+      'Na4[SiO4]' -> 'Na4SiO4'
+      'Na6[Si2O7] ht2' -> 'Na6Si2O7'
+      'Na2Si2O5 orth2' -> 'Na2Si2O5'
+    """
+    s = str(label).strip()
+
+    # Drop anything after first whitespace (e.g., 'orth2', 'ht2', 'rt', etc.)
+    s = s.split()[0]
+
+    # Remove bracket notation
+    s = s.replace("[", "").replace("]", "")
+
+    return s
+
+def identify_MPDS_phases_for_changing_ch(MPDS_json,verbose=False):
+    if MPDS_json['reference'] is None:
+        if verbose:
+            print("system JSON does not contain any data!\n")
+        return []
+
+    comp_phase_names = []
+
+    for shape in MPDS_json['shapes']:
+
+        if 'nphases' in shape and 'is_solid' in shape:
+            # indentify line compounds and single-phase solid solutions
+            if shape['nphases'] == 1 and shape['is_solid'] and 'label' in shape:
+                # if '(' in shape['label'].split(' ')[0]:
+                #     continue
+
+                # split svgpath into tags, ordered pairs
+                comp_phase_names.append(clean_label_to_formula(shape['label']))
+    return comp_phase_names
